@@ -22,11 +22,6 @@ BASE_URL = "https://emailqu.com/api/emails"
 DOMAIN = "emailqu.com"
 
 def get_latest_otp(email_address, timeout_seconds=60, poll_interval=3, code_length=6, exclude_code=None, cancel_check=None):
-    """
-    Polls EmailQu API for the latest incoming email to the target address and extracts the OTP code.
-    Optionally ignores exclude_code if looking for a subsequent new email.
-    Supports cancel_check callback for immediate cancellation.
-    """
     headers = {"X-API-Key": API_KEY}
     url = f"{BASE_URL}/{email_address}/latest"
     
@@ -49,7 +44,6 @@ def get_latest_otp(email_address, timeout_seconds=60, poll_interval=3, code_leng
                     
                     full_content = f"{subject} {body_text}"
                     
-                    # Regex match for N-digit OTP codes
                     match = re.search(r'\b\d{' + str(code_length) + r'}\b', full_content)
                     if not match:
                         match = re.search(r'\b\d{4,8}\b', full_content)
@@ -57,7 +51,6 @@ def get_latest_otp(email_address, timeout_seconds=60, poll_interval=3, code_leng
                     if match:
                         otp_code = match.group(0)
                         if exclude_code and otp_code == exclude_code:
-                            # Still old email, keep polling for new one
                             pass
                         else:
                             print(f"[+] Email Received! Subject: '{subject}'", flush=True)
