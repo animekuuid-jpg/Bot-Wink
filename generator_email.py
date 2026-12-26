@@ -1,7 +1,6 @@
 import random
 import string
 import os
-import requests
 
 def load_env():
     env_vars = {}
@@ -16,51 +15,43 @@ def load_env():
     return env_vars
 
 ENV = load_env()
-API_KEY = ENV.get("EMAILQU_API_KEY", "")
 DEFAULT_PASSWORD = ENV.get("DEFAULT_PASSWORD", "Masuk@12345")
 USE_STATIC_PASSWORD = ENV.get("USE_STATIC_PASSWORD", "true").lower() == "true"
 
-DEFAULT_FALLBACK_DOMAINS = ["seakris.fun"]
-
 def get_live_emailqu_domains():
-    """Returns verified fast delivery domain for Meitu/Wink."""
-    return ["seakris.fun"]
+    raw = ENV.get("EMAIL_DOMAINS") or ENV.get("DEFAULT_DOMAIN") or "emailqu.com"
+    doms = [d.strip() for d in raw.split(",") if d.strip()]
+    return doms if doms else ["emailqu.com"]
 
 def generate_random_string(length=6):
     chars = string.ascii_lowercase + string.digits
     return ''.join(random.choices(chars, k=length))
 
-def generate_email(prefix="meitu", domain=None, length=6):
+def generate_email(prefix="wink", domain=None, length=6):
+    available = get_live_emailqu_domains()
     if not domain or domain == "random":
-        available = get_live_emailqu_domains()
-        domain = random.choice(available) if available else "emailqu.com"
+        domain = random.choice(available)
     elif isinstance(domain, int):
-        available = get_live_emailqu_domains()
         domain = available[domain % len(available)]
-        
-    rand_id = generate_random_string(length)
-    return f"{prefix}_{rand_id}@{domain}"
+    return f"{prefix}_{generate_random_string(length)}@{domain}"
 
 def generate_password(length=12, use_symbols=False):
     if USE_STATIC_PASSWORD and DEFAULT_PASSWORD:
         return DEFAULT_PASSWORD
-
     letters = string.ascii_letters
     digits = string.digits
     symbols = "!@#$" if use_symbols else ""
-    
     pwd = [
         random.choice(string.ascii_uppercase),
         random.choice(string.ascii_lowercase),
         random.choice(string.digits)
     ]
-    
     all_chars = letters + digits + symbols
     pwd += random.choices(all_chars, k=max(0, length - 3))
     random.shuffle(pwd)
     return ''.join(pwd)
 
-def generate_account(prefix="meitu", domain=None, password_length=12):
+def generate_account(prefix="wink", domain=None, password_length=12):
     email = generate_email(prefix=prefix, domain=domain)
     password = generate_password(length=password_length)
     return {
