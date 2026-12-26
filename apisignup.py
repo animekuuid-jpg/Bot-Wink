@@ -38,7 +38,6 @@ from otp_fetcher import get_latest_otp
 from meitu_signer import sign_params
 from captcha_solver import solve_tcaptcha
 
-# Force unbuffered output agar log real-time
 sys.stdout.reconfigure(line_buffering=True)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -59,7 +58,6 @@ def _append_to_created_files(line: str):
 API_BASE_URL = "https://api.account.meitu.com"
 CLIENT_SECRET = "337d1a47af29b4736672"
 
-# Password statis default (fallback)
 STATIC_PASSWORD = "Masuk@12345"
 
 def get_current_default_password() -> str:
@@ -69,20 +67,9 @@ def get_current_default_password() -> str:
     except Exception:
         return os.getenv("DEFAULT_PASSWORD", STATIC_PASSWORD)
 
-
-# ─────────────────────────────────────────────────────────────────
-# SMART PROXY MANAGER (Auto-Check & Auto-Rotation)
-# ─────────────────────────────────────────────────────────────────
 from proxy_manager import init_proxies, make_sticky_proxy, get_proxy_dict as get_next_proxy, get_active_count
 
-# ─────────────────────────────────────────────────────────────────
-# DEVICE CONTEXT GENERATOR (anti-rate-limit 45130)
-# ─────────────────────────────────────────────────────────────────
 def generate_device_context():
-    """
-    Generates a unique fresh Android device telemetry context per account
-    to bypass device registration limits (code 45130).
-    """
     gnum = str(random.randint(10000000000000000, 99999999999999999))
     unlogin_token = uuid.uuid4().hex
     android_id = uuid.uuid4().hex[:8]
@@ -135,18 +122,12 @@ def generate_device_context():
 
     return headers, params
 
-# ─────────────────────────────────────────────────────────────────
-# BANNER
-# ─────────────────────────────────────────────────────────────────
 def banner():
     print("==================================================================")
     print("             WINK AUTO CREATE & CHECKER SUBS FULL API             ")
     print("                      Developer: t.me/Drosek                      ")
     print("==================================================================")
 
-# ─────────────────────────────────────────────────────────────────
-# SEND OTP EMAIL (dipakai untuk OTP 1 dan OTP 2)
-# ─────────────────────────────────────────────────────────────────
 def _rotate_proxies_in_place(proxies: dict, ttl_minutes: int = 1) -> dict:
     current_url = None
     if isinstance(proxies, dict) and proxies.get("http"):
@@ -161,7 +142,6 @@ def _rotate_proxies_in_place(proxies: dict, ttl_minutes: int = 1) -> dict:
             return proxies
         return new_dict
     return proxies or {"http": "", "https": ""}
-
 
 def request_email_otp(email: str, headers: dict, base_params: dict,
                       otp_type: str = "register",
@@ -190,7 +170,6 @@ def request_email_otp(email: str, headers: dict, base_params: dict,
                 time.sleep(1)
                 continue
             return {"meta": {"code": -1, "msg": str(e)}}
-
 
 def _send_otp_with_captcha(email, headers, base_params, otp_type, label, custom_proxies: dict = None, captcha_provider: str = None, captcha_key: str = None, progress_cb=None, cancel_check=None):
     if cancel_check and cancel_check():
@@ -222,10 +201,12 @@ def _send_otp_with_captcha(email, headers, base_params, otp_type, label, custom_
                 print(f"[*] Server rate limit / network error ({code}) detected. Rotating proxy & device ID (gnum: {base_params['gnum'][:6]}...) ({retries}/6)...")
             if progress_cb:
                 progress_cb(f"Server limit ({code}), ganti proxy & device ({retries}/6)...")
-            for _ in range(3):
+            backoff_secs = 20 if retries < 3 else 45
+            print(f"[*] Rate limit ({code}), cooldown {backoff_secs}s sebelum rotate...")
+            for _ in range(backoff_secs * 2):
                 if cancel_check and cancel_check():
                     return None, False
-                time.sleep(1)
+                time.sleep(0.5)
             res = request_email_otp(email, headers, base_params, otp_type=otp_type, proxies=current_proxies)
             meta = res.get("meta", {})
             code = meta.get("code")
@@ -261,7 +242,6 @@ def _send_otp_with_captcha(email, headers, base_params, otp_type, label, custom_
         code = meta.get("code")
         if code in [26110, -1]:
             current_proxies = _rotate_proxies_in_place(custom_proxies if custom_proxies is not None else current_proxies)
-            # FIX-26110: regenerate device fingerprint after post-captcha 26110
             new_h26, new_p26 = generate_device_context()
             headers.clear(); headers.update(new_h26)
             base_params.clear(); base_params.update(new_p26)
@@ -271,7 +251,6 @@ def _send_otp_with_captcha(email, headers, base_params, otp_type, label, custom_
             print(f"[*] 26110 post-captcha: regenerated device (gnum: {base_params['gnum'][:6]}...) new_email={email}")
             time.sleep(5)
 
-
     if code != 0:
         print(f"[X] Failed to send OTP ({label}). Server: {meta.get('msg')} (code: {code})")
         return None, False
@@ -280,13 +259,7 @@ def _send_otp_with_captcha(email, headers, base_params, otp_type, label, custom_
         res["_used_email"] = email
     return res, True
 
-
 def verify_code_oauth(email: str, otp_code: str, headers: dict, base_params: dict, proxies: dict = None) -> dict:
-    """
-    Calls /oauth/access_token.json with email_by_verify_code.
-    Auto backoff eksponensial jika rate-limited (code 10115).
-    Auto retry jika timeout / network error.
-    """
     path = "/oauth/access_token.json"
     url = API_BASE_URL + path
     MAX_RETRIES = 5
@@ -326,7 +299,6 @@ def verify_code_oauth(email: str, otp_code: str, headers: dict, base_params: dic
             return {"meta": {"code": -1, "msg": str(e)}}
     return {"meta": {"code": -1, "msg": "Exceeded max retries (10115)"}}
 
-
 def submit_registration(email: str, password: str, register_token: str,
                         headers: dict, base_params: dict, proxies: dict = None) -> dict:
     path = "/account/create.json"
@@ -352,7 +324,6 @@ def submit_registration(email: str, password: str, register_token: str,
                 continue
             return {"meta": {"code": -1, "msg": str(e)}}
 
-
 def reset_password_by_email(email: str, otp2_code: str, password: str,
                              headers: dict, base_params: dict, proxies: dict = None) -> dict:
     path = "/account/reset_password_by_email.json"
@@ -377,12 +348,8 @@ def reset_password_by_email(email: str, otp2_code: str, password: str,
                 continue
             return {"meta": {"code": -1, "msg": str(e)}}
 
-# ─────────────────────────────────────────────────────────────────
-# MAIN FLOW: CHOICE A (7 Steps)
-# ─────────────────────────────────────────────────────────────────
 def create_single_account_direct(status_callback=None, custom_password=None, cancel_check=None,
                                 user_proxy: str = None, captcha_provider: str = None, captcha_key: str = None) -> dict:
-    # Establish a dedicated sticky proxy session for THIS entire account lifecycle
     custom_proxies = None
     target_proxy = user_proxy
     if not target_proxy and os.getenv("USE_PROXY", "true").lower() == "true":
@@ -403,7 +370,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
 
     headers, base_params = generate_device_context()
 
-    # STEP 1: Generate Credentials
     acc = generate_account(prefix="wink", domain="random")
     email = acc["email"]
     
@@ -423,7 +389,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
     if cancel_check and cancel_check():
         return {"success": False, "cancelled": True, "error": "Proses dibatalkan oleh pengguna"}
 
-    # STEP 2: Send OTP 1
     if status_callback:
         status_callback(f"[2/7] Mengirim OTP 1 ke {email}...")
 
@@ -438,7 +403,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
     if cancel_check and cancel_check():
         return {"success": False, "cancelled": True, "error": "Proses dibatalkan oleh pengguna"}
 
-    # STEP 3: Poll OTP 1
     if status_callback:
         status_callback(f"[3/7] Menunggu kedatangan OTP 1...")
 
@@ -451,7 +415,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
         return {"success": False, "email": email, "password": password, "error": "Timeout OTP 1"}
     print(f"[+] OTP 1 Received: {otp1}")
 
-    # STEP 4: OAuth Register
     if status_callback:
         status_callback(f"[4/7] Verifikasi OTP 1 via OAuth...")
 
@@ -480,7 +443,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
     if cancel_check and cancel_check():
         return {"success": False, "cancelled": True, "error": "Proses dibatalkan oleh pengguna"}
 
-    # STEP 4b: Finalize via create.json
     if register_token:
         print(f"[*] Register token detected. Finalizing via /account/create.json...")
         create_res = submit_registration(email, password, register_token, headers, base_params, proxies=custom_proxies)
@@ -494,7 +456,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
     if cancel_check and cancel_check():
         return {"success": False, "cancelled": True, "error": "Proses dibatalkan oleh pengguna"}
 
-    # STEP 5: Send OTP 2
     if status_callback:
         status_callback(f"[5/7] Mengirim OTP 2 (setup password)...")
 
@@ -514,7 +475,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
     if cancel_check and cancel_check():
         return {"success": False, "cancelled": True, "error": "Proses dibatalkan oleh pengguna"}
 
-    # STEP 6: Poll OTP 2
     if status_callback:
         status_callback(f"[6/7] Menunggu kedatangan OTP 2...")
 
@@ -531,7 +491,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
     if cancel_check and cancel_check():
         return {"success": False, "cancelled": True, "error": "Proses dibatalkan oleh pengguna"}
 
-    # STEP 7: Set Password Permanen
     if status_callback:
         status_callback(f"[7/7] Menyimpan password permanen...")
 
@@ -546,7 +505,6 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
         _append_to_created_files(f"{email}:PASSWORD_SET_FAILED\n")
         return {"success": False, "email": email, "password": password, "uid": uid, "error": f"Set password failed: {err_msg}"}
 
-    # STEP 8: Save & Report
     _append_to_created_files(f"{email}:{password}\n")
 
     print(f"\n{'=' * 66}")
@@ -570,11 +528,9 @@ def create_single_account_direct(status_callback=None, custom_password=None, can
         "token": access_token or ""
     }
 
-
 def register_single_account() -> bool:
     res = create_single_account_direct()
     return res.get("success", False)
-
 
 def run_signup_engine(count=1):
     banner()
